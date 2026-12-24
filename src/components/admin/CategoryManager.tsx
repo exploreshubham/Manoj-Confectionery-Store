@@ -56,19 +56,28 @@ function CategoryRow({ cat }: { cat: Cat }) {
           <button onClick={() => setEditing(true)} className="btn-secondary btn-sm">Edit</button>
           <button
             disabled={pending}
+            // onClick={() => {
+            //   if (
+            //     confirm(
+            //       `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
+            //     )
+            //   ) {
+            //     start(() => deleteCategoryAction(cat.id).then(() =>
+            //        toast.success("Category deleted"))) with start(async () => { await deleteCategoryAction(cat.id); toast.success("Category deleted"); }).);
+            //   }
+            // }}
             onClick={() => {
-              if (
-                confirm(
-                  `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
-                )
-              ) {
-                start(() => {
-                  void deleteCategoryAction(cat.id).then(() => {
-                    toast.success("Category deleted");
-                  });
-                });
-              }
-            }}
+  if (
+    confirm(
+      `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
+    )
+  ) {
+    start(async () => {
+      await deleteCategoryAction(cat.id);
+      toast.success("Category deleted");
+    });
+  }
+}}
             className="btn-danger btn-sm"
           >
             Delete
