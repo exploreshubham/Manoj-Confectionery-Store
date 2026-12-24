@@ -55,21 +55,22 @@ function CategoryRow({ cat }: { cat: Cat }) {
         <div className="flex shrink-0 gap-2">
           <button onClick={() => setEditing(true)} className="btn-secondary btn-sm">Edit</button>
           <button
-            disabled={pending}
-onClick={() => {
-  if (
-    confirm(
-      `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
-    )
-  ) {
-    start(() => {
-      void deleteCategoryAction(cat.id).then(() => {
-        toast.success("Category deleted");
+  disabled={pending}
+  onClick={() => {
+    if (
+      confirm(
+        `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
+      )
+    ) {
+      start(() => {
+        void (async () => {
+          await deleteCategoryAction(cat.id);
+          toast.success("Category deleted");
+        })();
       });
-    });
-  }
-}}
-className="btn-danger btn-sm"
+    }
+  }}
+  className="btn-danger btn-sm"
 >
   Delete
 </button>
