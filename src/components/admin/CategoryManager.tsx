@@ -56,14 +56,14 @@ function CategoryRow({ cat }: { cat: Cat }) {
           <button onClick={() => setEditing(true)} className="btn-secondary btn-sm">Edit</button>
           <button
             disabled={pending}
-            onClick={() => {
+onClick={() => {
   if (
     confirm(
       `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
     )
   ) {
     start(() => {
-      deleteCategoryAction(cat.id).then(() => {
+      void deleteCategoryAction(cat.id).then(() => {
         toast.success("Category deleted");
       });
     });
