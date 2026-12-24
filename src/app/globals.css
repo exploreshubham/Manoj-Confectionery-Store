@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #fffaf5;
+  --foreground: #2e1a12;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream text-cocoa-900 antialiased;
+    overflow-x: hidden;
+  }
+  ::selection {
+    @apply bg-gold-400/40;
+  }
+}
+
+@layer components {
+  .container-x {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-cocoa-800 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-cocoa-900 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-cocoa-200 bg-white px-5 py-3 text-sm font-semibold text-cocoa-800 transition-all duration-200 hover:border-cocoa-400 hover:bg-cocoa-50 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gold-500 px-5 py-3 text-sm font-semibold text-cocoa-900 shadow-sm transition-all duration-200 hover:bg-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60;
+  }
+  .btn-sm {
+    @apply px-3 py-2 text-xs;
+  }
+  .input {
+    @apply w-full rounded-xl border border-cocoa-200 bg-white px-3.5 py-2.5 text-sm text-cocoa-900 placeholder:text-cocoa-300 transition focus:border-cocoa-500 focus:outline-none focus:ring-2 focus:ring-cocoa-500/20 disabled:bg-cocoa-50;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-cocoa-600;
+  }
+  .card {
+    @apply rounded-2xl border border-cocoa-100 bg-white shadow-sm;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+  .section-title {
+    @apply font-display text-2xl font-bold tracking-tight text-cocoa-900 sm:text-3xl;
+  }
+  .admin-card {
+    @apply rounded-2xl border border-cocoa-100 bg-white p-5 shadow-sm;
+  }
+}
+
+/* Hide number input arrows for quantity steppers */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}

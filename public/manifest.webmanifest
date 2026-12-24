@@ -1,0 +1,12 @@
+{
+  "name": "Manoj Confectionery Store",
+  "short_name": "Manoj Store",
+  "description": "Shop chocolates, snacks and essentials — pay online, pick up in store.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffaf5",
+  "theme_color": "#4a2a1e",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
