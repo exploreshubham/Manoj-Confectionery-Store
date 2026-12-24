@@ -72,6 +72,7 @@ function CategoryRow({ cat }: { cat: Cat }) {
       `Delete category "${cat.name}"? Products in it will remain but become uncategorised.`
     )
   ) {
+    //shubam majnu
     start(async () => {
       await deleteCategoryAction(cat.id);
       toast.success("Category deleted");
