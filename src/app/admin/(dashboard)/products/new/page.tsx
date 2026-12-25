@@ -1,12 +1,8 @@
-import { ProductsView } from "@/components/store/ProductsView";
+import { AdminProductFormPage } from "../product-form-page";
 
-export const metadata = { title: "All Products" };
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Add product" };
 
-export default async function ProductsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ search?: string; sort?: string; featured?: string }>;
-}) {
-  return <ProductsView searchParams={searchParams} />;
+export default function NewProductPage() {
+  return <AdminProductFormPage />;
 }
