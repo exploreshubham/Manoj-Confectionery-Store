@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createRazorpayOrder } from "@/lib/payments/razorpay";
 
 export const runtime = "nodejs";
 
@@ -26,7 +25,7 @@ const bodySchema = z.object({
  * POST /api/payments/create-order
  * 1. Requires a logged-in customer.
  * 2. place_order() validates stock and prices SERVER-SIDE and reserves stock atomically.
- * 3. Creates a Razorpay order for the DB total (amount in paise).
+ * 3. Creates a pending manual UPI payment record for the DB total.
  * The client never supplies a price or payable amount.
  */
 export async function POST(req: Request) {
@@ -76,34 +75,19 @@ export async function POST(req: Request) {
   }
 
   const orderRow = order as { id: string; order_number: string; total_amount: number };
-  const amountPaise = Math.round(Number(orderRow.total_amount) * 100);
-
-  try {
-    const rzpOrder = await createRazorpayOrder({
-      amountPaise,
-      receipt: orderRow.order_number,
-      notes: { order_id: orderRow.id, order_number: orderRow.order_number },
-    });
-
-    await admin.from("payments").insert({
-      order_id: orderRow.id,
-      razorpay_order_id: rzpOrder.id,
-      amount: orderRow.total_amount,
-      status: "pending",
-    });
-
-    return NextResponse.json({
-      orderId: orderRow.id,
-      orderNumber: orderRow.order_number,
-      razorpayOrderId: rzpOrder.id,
-      amountPaise,
-      currency: "INR",
-      keyId: process.env.RAZORPAY_KEY_ID,
-    });
-  } catch (err) {
-    console.error("Razorpay order creation failed", err);
-    // Release the reservation so stock is not locked by an order that never got a payment.
-    await admin.rpc("cancel_order", { p_order_id: orderRow.id, p_reason: "Payment gateway error", p_restock: true });
-    return NextResponse.json({ error: "Payment could not be started. Please try again." }, { status: 502 });
+  const { error: paymentInsertError } = await admin.from("payments").insert({
+    order_id: orderRow.id,
+    amount: orderRow.total_amount,
+    currency: "INR",
+    method: "upi",
+    status: "pending",
+    raw_payload: { payment_flow: "manual_upi" },
+  });
+  if (paymentInsertError) {
+    console.error("Manual UPI payment record insert failed", paymentInsertError);
+    await admin.rpc("cancel_order", { p_order_id: orderRow.id, p_reason: "Payment record could not be created", p_restock: true });
+    return NextResponse.json({ error: "Could not start payment. Please try again." }, { status: 500 });
   }
+
+  return NextResponse.json({ orderId: orderRow.id, orderNumber: orderRow.order_number, amount: Number(orderRow.total_amount), currency: "INR" });
 }

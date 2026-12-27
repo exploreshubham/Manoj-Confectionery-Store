@@ -1,56 +1,93 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireAdmin } from "@/lib/auth/admin";
-import { ORDER_STATUS_LABELS } from "@/lib/constants";
-import type { OrderStatus } from "@/types";
 
-const ALLOWED: OrderStatus[] = ["confirmed", "preparing", "ready_for_pickup", "picked_up", "cancelled"];
+export const runtime = "nodejs";
 
-export async function updateOrderStatusAction(orderId: string, status: OrderStatus) {
-  await requireAdmin();
-  if (!ALLOWED.includes(status)) throw new Error("Invalid status");
-  const admin = createAdminClient();
+const bodySchema = z.object({
+  customer: z.object({
+    customer_name: z.string().trim().min(2).max(100),
+    customer_mobile: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"),
+    customer_address: z.string().trim().min(5).max(300),
+    customer_city: z.string().trim().min(2).max(60),
+    customer_pincode: z.string().trim().regex(/^\d{6}$/, "Enter a valid 6-digit PIN code"),
+  }),
+  items: z
+    .array(z.object({ product_id: z.string().uuid(), quantity: z.number().int().min(1).max(50) }))
+    .min(1)
+    .max(100),
+  coupon: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(300).optional(),
+});
 
-  const { data: order } = await admin.from("orders").select("id, order_number, status, payment_status, customer_id").eq("id", orderId).maybeSingle();
-  if (!order) throw new Error("Order not found");
+/**
+ * POST /api/payments/create-order
+ * 1. Requires a logged-in customer.
+ * 2. place_order() validates stock and prices SERVER-SIDE and reserves stock atomically.
+ * 3. Creates a pending manual UPI payment record for the DB total.
+ * The client never supplies a price or payable amount.
+ */
+export async function POST(req: Request) {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Please log in to checkout" }, { status: 401 });
 
-  if (status === "cancelled") {
-    await admin.rpc("cancel_order", { p_order_id: orderId, p_reason: "Cancelled by store", p_restock: true });
-  } else {
-    if (order.payment_status !== "paid") throw new Error("Only paid orders can move forward");
-    await admin
-      .from("orders")
-      .update({ status, picked_up_at: status === "picked_up" ? new Date().toISOString() : null })
-      .eq("id", orderId)
-      .neq("status", "cancelled");
-    await admin.from("notifications").insert({
-      audience: "customer",
-      customer_id: order.customer_id,
-      type: "order_status",
-      title: `Order ${ORDER_STATUS_LABELS[status]}`,
-      message: `Your order ${order.order_number} is now: ${ORDER_STATUS_LABELS[status]}.`,
-      link: `/orders/${orderId}`,
-    });
+  let parsed;
+  try {
+    parsed = bodySchema.safeParse(await req.json());
+  } catch {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
-  revalidatePath(`/admin/orders/${orderId}`);
-  revalidatePath("/admin/orders");
-  revalidatePath("/admin");
-}
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
+  }
 
-export async function refundOrderAction(orderId: string) {
-  await requireAdmin();
   const admin = createAdminClient();
-  await admin.rpc("refund_order", { p_order_id: orderId, p_refund_id: null, p_note: "Refund marked by store" });
-  revalidatePath(`/admin/orders/${orderId}`);
-  revalidatePath("/admin/orders");
-}
 
-export async function expireUnpaidAction() {
-  await requireAdmin();
-  const admin = createAdminClient();
-  await admin.rpc("expire_unpaid_orders");
-  revalidatePath("/admin/orders");
-  revalidatePath("/admin");
+  // Keep the customer profile in sync with the checkout details.
+  await admin.from("customers").upsert({
+    id: user.id,
+    full_name: parsed.data.customer.customer_name,
+    mobile: parsed.data.customer.customer_mobile,
+    address: parsed.data.customer.customer_address,
+    city: parsed.data.customer.customer_city,
+    pincode: parsed.data.customer.customer_pincode,
+  });
+
+  const { data: order, error: placeErr } = await admin.rpc("place_order", {
+    p_customer_id: user.id,
+    p_customer: parsed.data.customer,
+    p_items: parsed.data.items,
+    p_coupon: parsed.data.coupon ?? null,
+    p_notes: parsed.data.notes ?? null,
+  });
+
+  if (placeErr) {
+    const msg = placeErr.message ?? "";
+    if (msg.includes("INSUFFICIENT_STOCK")) return NextResponse.json({ error: "One or more items are out of stock" }, { status: 409 });
+    if (msg.includes("PRODUCT_UNAVAILABLE")) return NextResponse.json({ error: "A product in your cart is no longer available" }, { status: 409 });
+    if (msg.includes("MIN_ORDER_NOT_MET")) return NextResponse.json({ error: "Order is below the minimum amount" }, { status: 400 });
+    console.error("place_order failed", placeErr);
+    return NextResponse.json({ error: "Could not place order. Please try again." }, { status: 500 });
+  }
+
+  const orderRow = order as { id: string; order_number: string; total_amount: number };
+  const { error: paymentInsertError } = await admin.from("payments").insert({
+    order_id: orderRow.id,
+    amount: orderRow.total_amount,
+    currency: "INR",
+    method: "upi",
+    status: "pending",
+    raw_payload: { payment_flow: "manual_upi" },
+  });
+  if (paymentInsertError) {
+    console.error("Manual UPI payment record insert failed", paymentInsertError);
+    await admin.rpc("cancel_order", { p_order_id: orderRow.id, p_reason: "Payment record could not be created", p_restock: true });
+    return NextResponse.json({ error: "Could not start payment. Please try again." }, { status: 500 });
+  }
+
+  return NextResponse.json({ orderId: orderRow.id, orderNumber: orderRow.order_number, amount: Number(orderRow.total_amount), currency: "INR" });
 }

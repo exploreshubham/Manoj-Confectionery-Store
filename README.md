@@ -69,7 +69,7 @@ npm run dev                     # http://localhost:3000
    2. Find that user's UUID, then run:
       ```sql
       insert into public.admin_users (id, role, full_name)
-      values ('PASTE-USER-UUID', 'owner', 'Shubham Maheshwari');
+      values ('PASTE-USER-UUID', 'owner', 'Manoj confectionery Store');
       ```
 6. Open `/admin/login` and sign in.
 7. Fill in address, phone, email, opening hours and GST details in **Admin → Settings**. The seed file leaves these blank on purpose, so they are never invented.

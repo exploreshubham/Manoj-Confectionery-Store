@@ -21,6 +21,9 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
 
   const payment = Array.isArray(order.payments) ? order.payments[order.payments.length - 1] : null;
   const invoice = Array.isArray(order.invoices) ? order.invoices[0] : null;
+  const paymentPayload = (payment?.raw_payload ?? {}) as Record<string, unknown>;
+  const upiUtr = typeof paymentPayload.upi_transaction_id === "string" ? paymentPayload.upi_transaction_id : null;
+  const hasPendingUpi = payment?.method === "upi" && payment?.status === "pending" && !!upiUtr;
 
   return (
     <div className="space-y-6">
@@ -30,7 +33,7 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
           <h1 className="mt-1 font-display text-2xl font-bold text-cocoa-900">{order.order_number}</h1>
           <p className="text-sm text-cocoa-500">Placed {formatDate(order.placed_at)}</p>
         </div>
-        <OrderActions orderId={order.id} status={order.status as OrderStatus} paymentStatus={order.payment_status} />
+        <OrderActions orderId={order.id} status={order.status as OrderStatus} paymentStatus={order.payment_status} hasPendingUpi={hasPendingUpi} />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -83,7 +86,8 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
               <div className="flex justify-between"><dt className="text-cocoa-500">Amount</dt><dd>{formatINR(order.total_amount)}</dd></div>
               <div className="flex justify-between"><dt className="text-cocoa-500">Verified</dt><dd>{formatDate(payment?.verified_at, false)}</dd></div>
             </dl>
-            <p className="mt-2 break-all text-[11px] text-cocoa-400">Txn: {payment?.razorpay_payment_id ?? "—"}</p>
+            <p className="mt-2 break-all text-[11px] text-cocoa-400">UPI UTR: {upiUtr ?? payment?.razorpay_payment_id ?? "—"}</p>
+            {hasPendingUpi && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Customer submitted a UPI reference. Verify the credit in your bank / UPI app before approving.</p>}
           </div>
 
           {invoice && (

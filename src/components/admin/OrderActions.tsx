@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { updateOrderStatusAction, refundOrderAction } from "@/app/admin/(dashboard)/orders/actions";
+import { updateOrderStatusAction, refundOrderAction, approveUpiPaymentAction, rejectUpiPaymentAction } from "@/app/admin/(dashboard)/orders/actions";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import type { OrderStatus } from "@/types";
 
@@ -13,7 +13,7 @@ const NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>>
   ready_for_pickup: { status: "picked_up", label: "Mark picked up" },
 };
 
-export function OrderActions({ orderId, status, paymentStatus }: { orderId: string; status: OrderStatus; paymentStatus: string }) {
+export function OrderActions({ orderId, status, paymentStatus, hasPendingUpi }: { orderId: string; status: OrderStatus; paymentStatus: string; hasPendingUpi?: boolean }) {
   const [pending, start] = useTransition();
   const next = NEXT[status];
   const canCancel = !["cancelled", "refunded", "picked_up", "refund_pending"].includes(status);
@@ -32,6 +32,7 @@ export function OrderActions({ orderId, status, paymentStatus }: { orderId: stri
 
   return (
     <div className="flex flex-wrap gap-2">
+      {hasPendingUpi && paymentStatus === "pending" && <><button disabled={pending} onClick={() => { if (confirm("Have you checked the bank / UPI receipt and confirmed this payment?")) run(() => approveUpiPaymentAction(orderId), "UPI payment approved"); }} className="btn-primary btn-sm">Approve UPI payment</button><button disabled={pending} onClick={() => { if (confirm("Reject this UPI transaction reference?")) run(() => rejectUpiPaymentAction(orderId), "UPI payment rejected"); }} className="btn-danger btn-sm">Reject UPI payment</button></>}
       {next && paymentStatus === "paid" && (
         <button disabled={pending} onClick={() => run(() => updateOrderStatusAction(orderId, next.status), `Marked: ${ORDER_STATUS_LABELS[next.status]}`)} className="btn-primary btn-sm">
           {next.label}

@@ -14,7 +14,9 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const token = process.env.DIAGNOSTICS_TOKEN;
   const provided = new URL(req.url).searchParams.get("token");
-  if (token ? provided !== token : process.env.NODE_ENV === "production") {
+  // If DIAGNOSTICS_TOKEN is configured, require it. Otherwise allow (output contains only
+  // counts and error messages — never keys, emails or customer data).
+  if (token && provided !== token) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
