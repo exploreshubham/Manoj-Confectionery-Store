@@ -91,3 +91,28 @@
 
 //   return NextResponse.json({ orderId: orderRow.id, orderNumber: orderRow.order_number, amount: Number(orderRow.total_amount), currency: "INR" });
 // }
+
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/** Release inventory reserved by unpaid orders older than 30 minutes. */
+export async function expireUnpaidAction(): Promise<number> {
+  await requireAdmin();
+
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("expire_unpaid_orders");
+
+  if (error) {
+    console.error("expire_unpaid_orders failed:", error);
+    throw new Error("Could not expire unpaid orders");
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin");
+
+  return Number(data ?? 0);
+}
