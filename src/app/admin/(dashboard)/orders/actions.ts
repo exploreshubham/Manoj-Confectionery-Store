@@ -92,27 +92,135 @@
 //   return NextResponse.json({ orderId: orderRow.id, orderNumber: orderRow.order_number, amount: Number(orderRow.total_amount), currency: "INR" });
 // }
 
-
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { OrderStatus } from "@/types";
 
+// Release unpaid orders
 export async function expireUnpaidAction(): Promise<number> {
   await requireAdmin();
 
   const admin = createAdminClient();
-
   const { data, error } = await admin.rpc("expire_unpaid_orders");
 
-  if (error) {
-    console.error("Expire unpaid orders error:", error);
-    throw new Error("Could not expire unpaid orders");
-  }
+  if (error) throw new Error(error.message);
 
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
 
   return Number(data ?? 0);
+}
+
+// Update order status
+export async function updateOrderStatusAction(
+  orderId: string,
+  status: OrderStatus
+): Promise<void> {
+  await requireAdmin();
+
+  const admin = createAdminClient();
+
+  if (status === "cancelled") {
+    const { error } = await admin.rpc("cancel_order", {
+      p_order_id: orderId,
+      p_reason: "Cancelled by admin",
+      p_restock: true,
+    });
+
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await admin
+      .from("orders")
+      .update({ status })
+      .eq("id", orderId);
+
+    if (error) throw new Error(error.message);
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderId}`);
+}
+
+// Refund order
+export async function refundOrderAction(orderId: string): Promise<void> {
+  await requireAdmin();
+
+  const admin = createAdminClient();
+
+  const { error } = await admin.rpc("refund_order", {
+    p_order_id: orderId,
+    p_refund_id: null,
+    p_note: "Refund marked by admin",
+  });
+
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderId}`);
+}
+
+// Approve UPI payment
+export async function approveUpiPaymentAction(
+  orderId: string
+): Promise<void> {
+  await requireAdmin();
+
+  const admin = createAdminClient();
+
+  const { data: payment, error: paymentError } = await admin
+    .from("payments")
+    .select("id, amount, raw_payload")
+    .eq("order_id", orderId)
+    .eq("method", "upi")
+    .eq("status", "pending")
+    .maybeSingle();
+
+  if (paymentError || !payment) {
+    throw new Error("Pending UPI payment not found");
+  }
+
+  const payload = (payment.raw_payload ?? {}) as Record<string, unknown>;
+  const utr = payload.upi_transaction_id;
+
+  if (typeof utr !== "string" || !utr.trim()) {
+    throw new Error("UPI transaction reference missing");
+  }
+
+  const { error } = await admin.rpc("confirm_payment", {
+    p_order_id: orderId,
+    p_razorpay_payment_id: utr.trim(),
+    p_razorpay_signature: null,
+    p_method: "upi",
+    p_amount: payment.amount,
+    p_raw: payment.raw_payload,
+  });
+
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderId}`);
+}
+
+// Reject UPI payment
+export async function rejectUpiPaymentAction(
+  orderId: string
+): Promise<void> {
+  await requireAdmin();
+
+  const admin = createAdminClient();
+
+  const { error } = await admin
+    .from("payments")
+    .update({ status: "failed" })
+    .eq("order_id", orderId)
+    .eq("method", "upi")
+    .eq("status", "pending");
+
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderId}`);
 }

@@ -436,11 +436,17 @@ export function CheckoutForm({
 
         {!order ? (
           <button
-            type="button"
-            onClick={createOrder}
-            disabled={busy || lines.length === 0}
-            className="btn-primary mt-5 w-full py-3.5"
-          >
+  type="button"
+  onClick={(e) => {
+  e.preventDefault();
+  const form = e.currentTarget.form;
+  if (form) {
+    form.requestSubmit();
+  }
+}}
+  disabled={busy || lines.length === 0}
+  className="btn-primary mt-5 w-full py-3.5"
+>
             {busy ? "Creating order..." : "Continue to UPI payment"}
           </button>
         ) : (
